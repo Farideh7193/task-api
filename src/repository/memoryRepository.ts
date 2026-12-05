@@ -1,35 +1,45 @@
 import { Task } from "../types";
 import { TaskRepository } from "./taskRepository";
 
+/** Copies tasks on the way out so callers cannot mutate stored state. */
+const clone = (task: Task): Task => ({ ...task });
+
 export class MemoryTaskRepository implements TaskRepository {
-  private tasks: Task[] = [];
+  private tasks = new Map<number, Task>();
   private nextId = 1;
 
   async list(): Promise<Task[]> {
-    return [...this.tasks];
+    return [...this.tasks.values()].map(clone);
   }
 
   async get(id: number): Promise<Task | undefined> {
-    return this.tasks.find((t) => t.id === id);
+    const task = this.tasks.get(id);
+    return task ? clone(task) : undefined;
   }
 
   async create(title: string): Promise<Task> {
-    const task: Task = { id: this.nextId++, title, done: false, createdAt: new Date().toISOString() };
-    this.tasks.push(task);
-    return task;
+    const task: Task = {
+      id: this.nextId++,
+      title,
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.tasks.set(task.id, task);
+    return clone(task);
   }
 
   async update(id: number, changes: { title?: string; done?: boolean }): Promise<Task | undefined> {
-    const task = this.tasks.find((t) => t.id === id);
+    const task = this.tasks.get(id);
     if (!task) return undefined;
-    if (changes.title !== undefined) task.title = changes.title;
-    if (changes.done !== undefined) task.done = changes.done;
-    return task;
+
+    const updated: Task = { ...task };
+    if (changes.title !== undefined) updated.title = changes.title;
+    if (changes.done !== undefined) updated.done = changes.done;
+    this.tasks.set(id, updated);
+    return clone(updated);
   }
 
   async remove(id: number): Promise<boolean> {
-    const before = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.id !== id);
-    return this.tasks.length < before;
+    return this.tasks.delete(id);
   }
 }
